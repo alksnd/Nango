@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { extractSecretsFromConfig, getAwsSigV4Settings, parseAssumeRoleResponse } from './aws-sigv4.js';
+import { extractSecretsFromConfig, getAwsSigV4Settings, parseAssumeRoleResponse, validateStsEndpointUrl } from './aws-sigv4.js';
 
 import type { Config as ProviderConfig } from '../models/Provider.js';
 
@@ -211,5 +211,91 @@ describe('extractSecretsFromConfig', () => {
         expect(cleaned.stsEndpoint.url).toBe('https://example.com');
         expect(stsAuth).toEqual({ type: 'api_key', header: 'x-api-key', value: 'secret-key' });
         expect(builtinCredentials).toBeNull();
+    });
+});
+
+describe('validateStsEndpointUrl', () => {
+    it('accepts a public HTTPS URL', () => {
+        const res = validateStsEndpointUrl('https://nexus-sts.example.com/assume-role');
+        expect(res.isOk()).toBe(true);
+    });
+
+    it('rejects http:// scheme', () => {
+        const res = validateStsEndpointUrl('http://nexus-sts.example.com/assume-role');
+        expect(res.isErr()).toBe(true);
+        if (res.isErr()) {
+            const payloadMessage = (res.error.payload as { message?: string } | undefined)?.message;
+            expect(payloadMessage).toMatch(/HTTPS/);
+        }
+    });
+
+    it('rejects malformed URLs', () => {
+        const res = validateStsEndpointUrl('not a url');
+        expect(res.isErr()).toBe(true);
+    });
+
+    it('rejects literal localhost / loopback', () => {
+        for (const url of ['https://localhost/x', 'https://127.0.0.1/x', 'https://127.42.0.5/x', 'https://0.0.0.0/x']) {
+            const res = validateStsEndpointUrl(url);
+            expect(res.isErr(), `expected ${url} to be rejected`).toBe(true);
+        }
+    });
+
+    it('rejects AWS instance metadata (169.254.169.254) and the entire link-local range', () => {
+        for (const url of ['https://169.254.169.254/latest/meta-data/', 'https://169.254.0.1/x', 'https://169.254.42.99/x']) {
+            const res = validateStsEndpointUrl(url);
+            expect(res.isErr(), `expected ${url} to be rejected`).toBe(true);
+        }
+    });
+
+    it('rejects RFC1918 private IPv4 ranges', () => {
+        for (const url of [
+            'https://10.0.0.1/x',
+            'https://10.255.255.254/x',
+            'https://172.16.0.1/x',
+            'https://172.31.255.254/x',
+            'https://192.168.1.1/x',
+            'https://100.64.0.1/x' // carrier-grade NAT
+        ]) {
+            const res = validateStsEndpointUrl(url);
+            expect(res.isErr(), `expected ${url} to be rejected`).toBe(true);
+        }
+    });
+
+    it('rejects IPv6 loopback, unique-local, and link-local addresses', () => {
+        for (const url of ['https://[::1]/x', 'https://[fc00::1]/x', 'https://[fd12:3456::1]/x', 'https://[fe80::1]/x']) {
+            const res = validateStsEndpointUrl(url);
+            expect(res.isErr(), `expected ${url} to be rejected`).toBe(true);
+        }
+    });
+
+    it('accepts IPs outside the blocked ranges (defense-in-depth: still verify behavior is not overly aggressive)', () => {
+        // Not exhaustive — just confirm we don't accidentally over-block. Real STS endpoints
+        // use public DNS hostnames in practice, but a literal public IP should also work.
+        for (const url of ['https://8.8.8.8/x', 'https://172.15.0.1/x', 'https://172.32.0.1/x', 'https://169.253.0.1/x']) {
+            const res = validateStsEndpointUrl(url);
+            expect(res.isOk(), `expected ${url} to be accepted`).toBe(true);
+        }
+    });
+
+    it('honors NANGO_ALLOW_PRIVATE_STS_ENDPOINT=true for local dev (but still requires https)', () => {
+        const previous = process.env['NANGO_ALLOW_PRIVATE_STS_ENDPOINT'];
+        process.env['NANGO_ALLOW_PRIVATE_STS_ENDPOINT'] = 'true';
+        try {
+            // Private hosts are now allowed
+            for (const url of ['https://localhost:8443/x', 'https://127.0.0.1:8443/x', 'https://192.168.1.10/x']) {
+                const res = validateStsEndpointUrl(url);
+                expect(res.isOk(), `expected ${url} to be accepted with dev flag`).toBe(true);
+            }
+            // HTTPS requirement is unconditional — even with the dev flag, http:// is rejected
+            const httpRes = validateStsEndpointUrl('http://localhost:8443/x');
+            expect(httpRes.isErr()).toBe(true);
+        } finally {
+            if (previous === undefined) {
+                delete process.env['NANGO_ALLOW_PRIVATE_STS_ENDPOINT'];
+            } else {
+                process.env['NANGO_ALLOW_PRIVATE_STS_ENDPOINT'] = previous;
+            }
+        }
     });
 });

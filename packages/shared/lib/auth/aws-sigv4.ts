@@ -281,6 +281,18 @@ async function fetchAwsTemporaryCredentialsCustom({
         return Err(new NangoError('missing_aws_sigv4_sts_endpoint'));
     }
 
+    // Defense in depth against SSRF: an integration owner sets stsEndpoint.url via the
+    // PatchIntegration controller, so a compromised owner could otherwise point Nango's
+    // outbound request at cloud metadata endpoints (169.254.169.254), loopback, or other
+    // internal services. Reject those at the call site before axios establishes a connection.
+    // Note: this is hostname-based and does not protect against DNS rebinding; an attacker
+    // with a domain that resolves to a private IP at request time can still bypass the check.
+    // That would require a custom http agent that re-validates the resolved IP per request.
+    const stsUrlCheck = validateStsEndpointUrl(settings.stsEndpoint.url);
+    if (stsUrlCheck.isErr()) {
+        return Err(stsUrlCheck.error);
+    }
+
     const payload = {
         role_arn: input.roleArn,
         external_id: input.externalId,
@@ -402,4 +414,57 @@ export function parseAssumeRoleResponse(responseBody: string): AwsSigV4Temporary
 function extractXmlTag(xml: string, tag: string): string | null {
     const match = xml.match(new RegExp(`<${tag}>([^<]+)</${tag}>`));
     return match?.[1] ?? null;
+}
+
+/**
+ * Reject custom STS endpoint URLs that point at private/loopback/link-local addresses or
+ * non-HTTPS schemes. Matches the hostname-string allowlist applied in the webapp settings
+ * editor (AwsSigV4Settings.tsx) — duplicating it here so a malicious or compromised
+ * integration owner can't bypass the UI guard by writing directly to aws_sigv4_config.
+ *
+ * Set NANGO_ALLOW_PRIVATE_STS_ENDPOINT=true to skip the private-host check for local
+ * development (e.g. running nexus-sts on https://localhost). The https:// requirement
+ * still applies. Never enable this in production — it re-opens the SSRF vector.
+ */
+export function validateStsEndpointUrl(rawUrl: string): Result<void, NangoError> {
+    let parsed: URL;
+    try {
+        parsed = new URL(rawUrl);
+    } catch {
+        return Err(new NangoError('aws_sigv4_sts_request_failed', { message: 'STS endpoint URL is not a valid URL' }));
+    }
+    if (parsed.protocol !== 'https:') {
+        return Err(new NangoError('aws_sigv4_sts_request_failed', { message: 'STS endpoint URL must use HTTPS' }));
+    }
+    const allowPrivateForLocalDev = process.env['NANGO_ALLOW_PRIVATE_STS_ENDPOINT'] === 'true';
+    if (!allowPrivateForLocalDev && isPrivateOrLocalHost(parsed.hostname)) {
+        return Err(new NangoError('aws_sigv4_sts_request_failed', { message: 'STS endpoint URL cannot point to private, loopback, or link-local addresses' }));
+    }
+    return Ok(undefined);
+}
+
+/**
+ * Hostname-based SSRF guard. Best-effort against literal addresses — does not resolve DNS,
+ * so a public domain that resolves to a private IP at request time will still slip through.
+ */
+function isPrivateOrLocalHost(hostname: string): boolean {
+    const h = hostname.toLowerCase();
+    if (h === 'localhost' || h === '0.0.0.0' || h === '[::1]' || h === '::1') {
+        return true;
+    }
+    const ipv4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4) {
+        const [, a, b] = ipv4.map(Number) as [number, number, number, number, number];
+        if (a === 10) return true;
+        if (a === 127) return true;
+        if (a === 169 && b === 254) return true; // link-local, includes 169.254.169.254 (AWS metadata)
+        if (a === 172 && b >= 16 && b <= 31) return true;
+        if (a === 192 && b === 168) return true;
+        if (a === 100 && b >= 64 && b <= 127) return true; // carrier-grade NAT
+    }
+    // IPv6 unique-local (fc00::/7) and link-local (fe80::/10)
+    if (/^\[?(fc|fd|fe[89ab])/.test(h)) {
+        return true;
+    }
+    return false;
 }
