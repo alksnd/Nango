@@ -148,7 +148,11 @@ export class EncryptionManager extends Encryption {
             decryptedConfig.custom = JSON.parse(
                 this.decryptSync(config.custom['encryptedValue'], config.custom['iv'] as string, config.custom['authTag'] as string)
             );
-            if (decryptedConfig.integration_secrets && typeof decryptedConfig.integration_secrets === 'object' && 'encryptedValue' in decryptedConfig.integration_secrets) {
+            if (
+                decryptedConfig.integration_secrets &&
+                typeof decryptedConfig.integration_secrets === 'object' &&
+                'encryptedValue' in decryptedConfig.integration_secrets
+            ) {
                 decryptedConfig.integration_secrets = JSON.parse(
                     this.decryptSync(
                         decryptedConfig.integration_secrets['encryptedValue'] as string,
@@ -174,7 +178,11 @@ export class EncryptionManager extends Encryption {
                 this.decryptSync(config.custom['encryptedValue'] as string, config.custom['iv'] as string, config.custom['authTag'] as string)
             );
         }
-        if (decryptedConfig.integration_secrets && typeof decryptedConfig.integration_secrets === 'object' && 'encryptedValue' in decryptedConfig.integration_secrets) {
+        if (
+            decryptedConfig.integration_secrets &&
+            typeof decryptedConfig.integration_secrets === 'object' &&
+            'encryptedValue' in decryptedConfig.integration_secrets
+        ) {
             decryptedConfig.integration_secrets = JSON.parse(
                 this.decryptSync(
                     decryptedConfig.integration_secrets['encryptedValue'] as string,

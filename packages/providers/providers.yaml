@@ -2357,7 +2357,8 @@ aws-sigv4:
             title: IAM Role ARN
             description: The ARN of the IAM role your customer creates via your onboarding template.
             example: arn:aws:iam::123456789012:role/NangoAccessRole
-            doc_section: '#step-2-provide-the-role-arn'
+            doc_section: '#step-1-provide-the-role-arn'
+    connection_config:
         region:
             type: string
             title: AWS Region (optional)
@@ -2365,6 +2366,11 @@ aws-sigv4:
             example: us-east-1
             optional: true
             doc_section: '#step-3-enter-connection-details'
+        service:
+            type: string
+            title: ''
+            description: ''
+            automated: true
 
 azure-blob-storage:
     categories:
