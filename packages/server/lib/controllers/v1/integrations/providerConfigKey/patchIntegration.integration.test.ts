@@ -105,7 +105,7 @@ describe(`PATCH ${endpoint}`, () => {
     });
 
     it('should update custom fields such as aws_sigv4_config', async () => {
-        const { env, secret } = await seeders.seedAccountEnvAndUser();
+        const { env, apiKey } = await seeders.seedAccountEnvAndUser();
         await seeders.createConfigSeed(env, 'aws-sigv4', 'aws-sigv4');
         const payload = JSON.stringify({
             service: 's3',
@@ -115,7 +115,7 @@ describe(`PATCH ${endpoint}`, () => {
         const res = await api.fetch(endpoint, {
             method: 'PATCH',
             query: { env: 'dev' },
-            token: secret.secret,
+            token: apiKey.secret,
             params: { providerConfigKey: 'aws-sigv4' },
             body: { custom: { aws_sigv4_config: payload } }
         });
@@ -128,7 +128,7 @@ describe(`PATCH ${endpoint}`, () => {
         const resGet = await api.fetch(endpoint, {
             method: 'GET',
             query: { env: 'dev' },
-            token: secret.secret,
+            token: apiKey.secret,
             params: { providerConfigKey: 'aws-sigv4' }
         });
 
@@ -139,12 +139,12 @@ describe(`PATCH ${endpoint}`, () => {
     });
 
     it('should reject invalid aws_sigv4_config payloads', async () => {
-        const { env } = await seeders.seedAccountEnvAndUser();
+        const { env, apiKey } = await seeders.seedAccountEnvAndUser();
         await seeders.createConfigSeed(env, 'aws-sigv4', 'aws-sigv4');
         const res = await api.fetch(endpoint, {
             method: 'PATCH',
             query: { env: 'dev' },
-            token: env.secret_key,
+            token: apiKey.secret,
             params: { providerConfigKey: 'aws-sigv4' },
             body: { custom: { aws_sigv4_config: '{"service":""' } }
         });
@@ -157,7 +157,7 @@ describe(`PATCH ${endpoint}`, () => {
         const resMissingFields = await api.fetch(endpoint, {
             method: 'PATCH',
             query: { env: 'dev' },
-            token: env.secret_key,
+            token: apiKey.secret,
             params: { providerConfigKey: 'aws-sigv4' },
             body: { custom: { aws_sigv4_config: JSON.stringify({ service: 's3' }) } }
         });
@@ -169,7 +169,7 @@ describe(`PATCH ${endpoint}`, () => {
     });
 
     it('should accept builtin STS mode with AWS credentials', async () => {
-        const { env, secret } = await seeders.seedAccountEnvAndUser();
+        const { env, apiKey } = await seeders.seedAccountEnvAndUser();
         await seeders.createConfigSeed(env, 'aws-sigv4', 'aws-sigv4');
         const payload = JSON.stringify({
             service: 's3',
@@ -181,7 +181,7 @@ describe(`PATCH ${endpoint}`, () => {
         const res = await api.fetch(endpoint, {
             method: 'PATCH',
             query: { env: 'dev' },
-            token: secret.secret,
+            token: apiKey.secret,
             params: { providerConfigKey: 'aws-sigv4' },
             body: { custom: { aws_sigv4_config: payload } }
         });
@@ -192,7 +192,7 @@ describe(`PATCH ${endpoint}`, () => {
         const resGet = await api.fetch(endpoint, {
             method: 'GET',
             query: { env: 'dev' },
-            token: secret.secret,
+            token: apiKey.secret,
             params: { providerConfigKey: 'aws-sigv4' }
         });
 
@@ -204,7 +204,7 @@ describe(`PATCH ${endpoint}`, () => {
     });
 
     it('should reject builtin STS mode without AWS credentials', async () => {
-        const { env, secret } = await seeders.seedAccountEnvAndUser();
+        const { env, apiKey } = await seeders.seedAccountEnvAndUser();
         await seeders.createConfigSeed(env, 'aws-sigv4', 'aws-sigv4');
         const payload = JSON.stringify({
             service: 's3',
@@ -214,7 +214,7 @@ describe(`PATCH ${endpoint}`, () => {
         const res = await api.fetch(endpoint, {
             method: 'PATCH',
             query: { env: 'dev' },
-            token: secret.secret,
+            token: apiKey.secret,
             params: { providerConfigKey: 'aws-sigv4' },
             body: { custom: { aws_sigv4_config: payload } }
         });
@@ -226,7 +226,7 @@ describe(`PATCH ${endpoint}`, () => {
     });
 
     it('should allow removing aws_sigv4_config', async () => {
-        const { env } = await seeders.seedAccountEnvAndUser();
+        const { env, apiKey } = await seeders.seedAccountEnvAndUser();
         await seeders.createConfigSeed(env, 'aws-sigv4', 'aws-sigv4');
         const payload = JSON.stringify({
             service: 's3',
@@ -236,7 +236,7 @@ describe(`PATCH ${endpoint}`, () => {
         await api.fetch(endpoint, {
             method: 'PATCH',
             query: { env: 'dev' },
-            token: env.secret_key,
+            token: apiKey.secret,
             params: { providerConfigKey: 'aws-sigv4' },
             body: { custom: { aws_sigv4_config: payload } }
         });
@@ -244,7 +244,7 @@ describe(`PATCH ${endpoint}`, () => {
         const res = await api.fetch(endpoint, {
             method: 'PATCH',
             query: { env: 'dev' },
-            token: env.secret_key,
+            token: apiKey.secret,
             params: { providerConfigKey: 'aws-sigv4' },
             body: { custom: { aws_sigv4_config: null } }
         });
@@ -254,7 +254,7 @@ describe(`PATCH ${endpoint}`, () => {
         const resGet = await api.fetch(endpoint, {
             method: 'GET',
             query: { env: 'dev' },
-            token: env.secret_key,
+            token: apiKey.secret,
             params: { providerConfigKey: 'aws-sigv4' }
         });
 

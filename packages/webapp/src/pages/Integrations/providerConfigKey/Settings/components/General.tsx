@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { mutate } from 'swr';
 
-import { CopyText } from '../../../../../components/CopyText';
-import { Info } from '../../../../../components/Info';
-import { InfoBloc } from '../../../../../components/InfoBloc';
-import { SimpleTooltip } from '../../../../../components/SimpleTooltip';
+import { Info } from '../../../../../components/patterns/Info';
+import { InfoBloc } from '../../../../../components/patterns/InfoBloc';
+import { CopyText } from '../../../../../components/ui/CopyText';
+import { SimpleTooltip } from '../../../../../components/ui/SimpleTooltip';
 import { Switch } from '../../../../../components/ui/Switch';
 import { Button } from '../../../../../components/ui/button/Button';
 import { CopyButton } from '../../../../../components/ui/button/CopyButton';
@@ -314,7 +314,6 @@ export const SettingsGeneral: React.FC<{
                     )}
                 </div>
             )}
-
         </div>
     );
 };

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { mutate } from 'swr';
 
-import { InfoBloc } from '../../../../../components/InfoBloc';
+import { InfoBloc } from '../../../../../components/patterns/InfoBloc';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../../../components/ui/Select';
 import { Button } from '../../../../../components/ui/button/Button';
 import { Input } from '../../../../../components/ui/input/Input';

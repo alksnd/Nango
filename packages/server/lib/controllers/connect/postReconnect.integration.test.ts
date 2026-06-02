@@ -130,7 +130,7 @@ describe(`POST ${endpoint}`, () => {
     });
 
     it('should persist integrations_config_defaults credentials when reconnecting', async () => {
-        const { account, env } = await seeders.seedAccountEnvAndUser();
+        const { account, env, apiKey } = await seeders.seedAccountEnvAndUser();
         const endUser = await seeders.createEndUser({ environment: env, account });
         await seeders.createConfigSeed(env, 'github', 'github');
         const connection = await seeders.createConnectionSeed({ env, provider: 'github' });
@@ -138,7 +138,7 @@ describe(`POST ${endpoint}`, () => {
 
         const res = await api.fetch(endpoint, {
             method: 'POST',
-            token: env.secret_key,
+            token: apiKey.secret,
             body: {
                 connection_id: connection.connection_id,
                 integration_id: 'github',

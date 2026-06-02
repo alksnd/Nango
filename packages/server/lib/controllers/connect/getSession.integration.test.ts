@@ -243,13 +243,13 @@ describe(`GET ${endpoint}`, () => {
     });
 
     it('should echo integrations_config_defaults credentials for AWS_SIGV4 (non-sensitive fields)', async () => {
-        const { env } = await seeders.seedAccountEnvAndUser();
+        const { env, apiKey } = await seeders.seedAccountEnvAndUser();
         await seeders.createConfigSeed(env, 'aws-sigv4', 'aws-sigv4');
 
         const endUserId = 'knownId';
         const resCreate = await api.fetch('/connect/sessions', {
             method: 'POST',
-            token: env.secret_key,
+            token: apiKey.secret,
             body: {
                 end_user: { id: endUserId, email: 'a@b.com' },
                 integrations_config_defaults: {
@@ -284,13 +284,13 @@ describe(`GET ${endpoint}`, () => {
     });
 
     it('should NOT echo integrations_config_defaults credentials for non-AWS_SIGV4 auth modes (avoid leaking pre-seeded secrets)', async () => {
-        const { env } = await seeders.seedAccountEnvAndUser();
+        const { env, apiKey } = await seeders.seedAccountEnvAndUser();
         await seeders.createConfigSeed(env, 'github', 'github');
 
         const endUserId = 'knownId';
         const resCreate = await api.fetch('/connect/sessions', {
             method: 'POST',
-            token: env.secret_key,
+            token: apiKey.secret,
             body: {
                 end_user: { id: endUserId, email: 'a@b.com' },
                 integrations_config_defaults: {
@@ -315,7 +315,7 @@ describe(`GET ${endpoint}`, () => {
     });
 
     it('should hydrate stored connection_config on reconnect (e.g. AWS_SIGV4 external_id)', async () => {
-        const { env } = await seeders.seedAccountEnvAndUser();
+        const { env, apiKey } = await seeders.seedAccountEnvAndUser();
         await seeders.createConfigSeed(env, 'aws-sigv4', 'aws-sigv4');
 
         const storedExternalId = '1bdff5dc-1b49-4f1c-9880-4402f8cad9cb';
@@ -327,7 +327,7 @@ describe(`GET ${endpoint}`, () => {
 
         const resCreate = await api.fetch('/connect/sessions/reconnect', {
             method: 'POST',
-            token: env.secret_key,
+            token: apiKey.secret,
             body: {
                 connection_id: connection.connection_id,
                 integration_id: 'aws-sigv4'
@@ -346,7 +346,7 @@ describe(`GET ${endpoint}`, () => {
     });
 
     it('should let stored connection_config override client-passed values on reconnect', async () => {
-        const { env } = await seeders.seedAccountEnvAndUser();
+        const { env, apiKey } = await seeders.seedAccountEnvAndUser();
         await seeders.createConfigSeed(env, 'aws-sigv4', 'aws-sigv4');
 
         const storedExternalId = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
@@ -359,7 +359,7 @@ describe(`GET ${endpoint}`, () => {
 
         const resCreate = await api.fetch('/connect/sessions/reconnect', {
             method: 'POST',
-            token: env.secret_key,
+            token: apiKey.secret,
             body: {
                 connection_id: connection.connection_id,
                 integration_id: 'aws-sigv4',
