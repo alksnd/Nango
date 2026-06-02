@@ -282,4 +282,72 @@ describe(`GET ${endpoint}`, () => {
         });
         expect(res.res.status).toBe(200);
     });
+
+    it('should hydrate stored connection_config on reconnect (e.g. AWS_SIGV4 external_id)', async () => {
+        const { env } = await seeders.seedAccountEnvAndUser();
+        await seeders.createConfigSeed(env, 'aws-sigv4', 'aws-sigv4');
+
+        const storedExternalId = '1bdff5dc-1b49-4f1c-9880-4402f8cad9cb';
+        const connection = await seeders.createConnectionSeed({
+            env,
+            provider: 'aws-sigv4',
+            connectionConfig: { external_id: storedExternalId, role_arn: 'arn:aws:iam::123456789012:role/Old', region: 'us-east-1' }
+        });
+
+        const resCreate = await api.fetch('/connect/sessions/reconnect', {
+            method: 'POST',
+            token: env.secret_key,
+            body: {
+                connection_id: connection.connection_id,
+                integration_id: 'aws-sigv4'
+            }
+        });
+        isSuccess(resCreate.json);
+
+        const res = await api.fetch(endpoint, {
+            method: 'GET',
+            token: resCreate.json.data.token
+        });
+
+        isSuccess(res.json);
+        expect(res.json.data.isReconnecting).toBe(true);
+        expect(res.json.data.integrations_config_defaults?.['aws-sigv4']?.connection_config?.['external_id']).toBe(storedExternalId);
+    });
+
+    it('should let stored connection_config override client-passed values on reconnect', async () => {
+        const { env } = await seeders.seedAccountEnvAndUser();
+        await seeders.createConfigSeed(env, 'aws-sigv4', 'aws-sigv4');
+
+        const storedExternalId = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+        const clientExternalId = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+        const connection = await seeders.createConnectionSeed({
+            env,
+            provider: 'aws-sigv4',
+            connectionConfig: { external_id: storedExternalId }
+        });
+
+        const resCreate = await api.fetch('/connect/sessions/reconnect', {
+            method: 'POST',
+            token: env.secret_key,
+            body: {
+                connection_id: connection.connection_id,
+                integration_id: 'aws-sigv4',
+                integrations_config_defaults: {
+                    'aws-sigv4': {
+                        connection_config: { external_id: clientExternalId }
+                    }
+                }
+            }
+        });
+        isSuccess(resCreate.json);
+
+        const res = await api.fetch(endpoint, {
+            method: 'GET',
+            token: resCreate.json.data.token
+        });
+
+        isSuccess(res.json);
+        // Stored wins so the Connect UI matches what postAwsSigV4 will actually use
+        expect(res.json.data.integrations_config_defaults?.['aws-sigv4']?.connection_config?.['external_id']).toBe(storedExternalId);
+    });
 });

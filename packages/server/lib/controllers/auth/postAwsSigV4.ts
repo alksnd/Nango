@@ -141,6 +141,11 @@ export const postPublicAwsSigV4Authorization = asyncWrapper<PostPublicAwsSigV4Au
             return;
         }
 
+        // Look up the existing connection once. Used to resolve both region and external_id on
+        // reconnects — without this, a reconnect without explicit region input would fall through
+        // to settings.defaultRegion and silently overwrite the customer's original region,
+        // changing the SigV4 signing region and proxy endpoint.
+        let existingConnectionConfig: Record<string, unknown> | null = null;
         if (isConnectSession && connectSession.connectionId) {
             const existing = await connectionService.getConnectionById(connectSession.connectionId);
             if (!existing) {
@@ -150,7 +155,14 @@ export const postPublicAwsSigV4Authorization = asyncWrapper<PostPublicAwsSigV4Au
                 return;
             }
             connectionId = existing.connection_id;
+            existingConnectionConfig = existing.connection_config ?? null;
+        } else {
+            // Non-connect-session reconnect path: look up by connection_id + integration key.
+            const existingResult = await connectionService.getConnection(connectionId, providerConfigKey, environment.id);
+            existingConnectionConfig = existingResult.response?.connection_config ?? null;
         }
+        const hasExistingConnection = existingConnectionConfig !== null;
+        attemptedOperation = hasExistingConnection ? 'override' : 'creation';
 
         await logCtx.enrichOperation({ integrationId: config.id!, integrationName: config.unique_key, providerName: config.provider });
 
@@ -163,7 +175,10 @@ export const postPublicAwsSigV4Authorization = asyncWrapper<PostPublicAwsSigV4Au
         }
         const settings = settingsResult.value;
 
-        const resolvedRegion = body.region || (connectionConfig['region'] as string) || settings.defaultRegion;
+        // Region priority: explicit body input > client-pre-seeded value > stored region from
+        // the existing connection (reconnect) > integration owner default.
+        const storedRegion = existingConnectionConfig?.['region'] as string | undefined;
+        const resolvedRegion = body.region || (connectionConfig['region'] as string) || storedRegion || settings.defaultRegion;
         if (!resolvedRegion) {
             const err = new NangoError('missing_aws_sigv4_region');
             errorManager.errResFromNangoErr(res, err);
@@ -171,23 +186,11 @@ export const postPublicAwsSigV4Authorization = asyncWrapper<PostPublicAwsSigV4Au
             return;
         }
 
-        // Determine ExternalId: reuse stored value on reconnection, honor client-provided value, or generate new.
-        // The external ID must be stable so users can configure AWS trust policies with sts:ExternalId.
-        let externalId: string;
-        let hasExistingConnection = false;
-        if (isConnectSession && connectSession.connectionId) {
-            const existingConn = await connectionService.getConnectionById(connectSession.connectionId);
-            hasExistingConnection = Boolean(existingConn);
-            externalId = (existingConn?.connection_config?.['external_id'] as string) || uuidv4();
-        } else {
-            // For non-connect-session flows, check if a connection already exists (reconnection via API)
-            const existingResult = await connectionService.getConnection(connectionId, providerConfigKey, environment.id);
-            hasExistingConnection = Boolean(existingResult.response);
-            const storedExternalId = existingResult.response?.connection_config?.['external_id'] as string | undefined;
-            const clientExternalId = typeof connectionConfig['external_id'] === 'string' ? connectionConfig['external_id'].trim() : '';
-            externalId = storedExternalId || clientExternalId || uuidv4();
-        }
-        attemptedOperation = hasExistingConnection ? 'override' : 'creation';
+        // ExternalId must be stable so customers' IAM trust policies (sts:ExternalId condition)
+        // keep working across reconnects. Stored wins over client-provided wins over fresh UUID.
+        const storedExternalId = existingConnectionConfig?.['external_id'] as string | undefined;
+        const clientExternalId = typeof connectionConfig['external_id'] === 'string' ? connectionConfig['external_id'].trim() : '';
+        const externalId = storedExternalId || clientExternalId || uuidv4();
 
         if (!isValidAwsExternalId(externalId)) {
             void logCtx.error('Invalid external ID format', { externalId });

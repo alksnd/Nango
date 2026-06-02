@@ -1,6 +1,6 @@
 import db from '@nangohq/database';
 import * as endUserService from '@nangohq/shared';
-import { connectUISettingsService } from '@nangohq/shared';
+import { connectUISettingsService, connectionService } from '@nangohq/shared';
 import { report, requireEmptyBody, requireEmptyQuery, zodErrorToHTTP } from '@nangohq/utils';
 
 import { asyncWrapper } from '../../utils/asyncWrapper.js';
@@ -96,6 +96,27 @@ export const getConnectSession = asyncWrapper<GetConnectSession>(async (req, res
     }
     if (connectSession.connectionId) {
         data.isReconnecting = true;
+
+        // Surface stable connection_config fields (e.g. AWS_SIGV4 external_id) from the existing
+        // connection so the Connect UI displays the value the auth controller will actually use.
+        // Without this, a fresh ExternalId would render in Connect even though the backend reuses
+        // the stored one on reconnect.
+        const existing = await connectionService.getConnectionById(connectSession.connectionId);
+        if (existing) {
+            const key = existing.provider_config_key;
+            data.integrations_config_defaults = data.integrations_config_defaults || {};
+            const existingDefaults = data.integrations_config_defaults[key] || {};
+            // Stored DB ConnectionConfig is broader than the response shape (e.g. oauth_scopes_override
+            // is string | string[]); cast through Record so the spread satisfies the API contract.
+            const storedConfig = existing.connection_config as Record<string, unknown>;
+            data.integrations_config_defaults[key] = {
+                ...existingDefaults,
+                connection_config: {
+                    ...(existingDefaults.connection_config || {}),
+                    ...storedConfig
+                }
+            };
+        }
     }
     if (connectSession.overrides) {
         data.overrides = connectSession.overrides;

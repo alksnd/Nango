@@ -78,6 +78,11 @@ export const AwsSigV4Settings: React.FC<{
     const [awsSigV4Config, setAwsSigV4Config] = useState<AwsSigV4Config | null>(() => deserializeAwsSigV4Config(integration.custom?.['aws_sigv4_config']));
     const [loading, setLoading] = useState(false);
 
+    // Single source of truth for the displayed/active STS mode. Without this, the Select would
+    // fall back to 'builtin' while the conditional render branches separately, causing the
+    // built-in dropdown to be shown alongside custom-mode form fields on a fresh integration.
+    const effectiveStsMode: 'builtin' | 'custom' = awsSigV4Config?.stsMode ?? 'builtin';
+
     const hasAwsSigV4Values = (config: AwsSigV4Config | null) => {
         if (!config) {
             return false;
@@ -202,7 +207,7 @@ export const AwsSigV4Settings: React.FC<{
                         <div className="flex flex-col gap-1">
                             <label className="text-xs text-white font-semibold">STS Mode</label>
                             <Select
-                                value={awsSigV4Config?.stsMode || 'builtin'}
+                                value={effectiveStsMode}
                                 onValueChange={(value: string) =>
                                     setAwsSigV4Config((prev) => ({
                                         ...(prev || defaultAwsSigV4Config()),
@@ -221,7 +226,7 @@ export const AwsSigV4Settings: React.FC<{
                         </div>
                     </div>
 
-                    {awsSigV4Config?.stsMode === 'builtin' && (
+                    {effectiveStsMode === 'builtin' && (
                         <div className="grid grid-cols-2 gap-4">
                             <div className="flex flex-col gap-1">
                                 <label className="text-xs text-white font-semibold">AWS Access Key ID</label>
@@ -252,7 +257,7 @@ export const AwsSigV4Settings: React.FC<{
                         </div>
                     )}
 
-                    {(!awsSigV4Config?.stsMode || awsSigV4Config.stsMode === 'custom') && (
+                    {effectiveStsMode === 'custom' && (
                         <>
                             <div className="flex flex-col gap-1">
                                 <label className="text-xs text-white font-semibold">STS Endpoint URL</label>

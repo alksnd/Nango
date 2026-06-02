@@ -477,15 +477,8 @@ export function buildProxyHeaders({
             break;
         }
         case 'AWS_SIGV4': {
-            const signedHeaders = signAwsSigV4Request({
-                url,
-                method: config.method,
-                headers,
-                body: resolveSigV4Payload(config),
-                credentials: connection.credentials
-            });
-            removeExistingHeaders(headers, Object.keys(signedHeaders));
-            headers = { ...headers, ...signedHeaders };
+            // Defer signing until after provider- and caller-supplied headers are merged below,
+            // so headers like x-amz-target are included in the canonical request's SignedHeaders.
             break;
         }
         case 'OAUTH1': {
@@ -604,6 +597,21 @@ export function buildProxyHeaders({
         }
 
         headers = { ...headers, ...config.headers };
+    }
+
+    if (connection.credentials.type === 'AWS_SIGV4') {
+        // Sign last so caller-supplied headers (e.g. x-amz-target for DynamoDB / CloudWatch Logs)
+        // are part of the canonical request. The signer overlays its own authorization/host/
+        // x-amz-* headers on top after computing the signature.
+        const signedHeaders = signAwsSigV4Request({
+            url,
+            method: config.method,
+            headers,
+            body: resolveSigV4Payload(config),
+            credentials: connection.credentials
+        });
+        removeExistingHeaders(headers, Object.keys(signedHeaders));
+        headers = { ...headers, ...signedHeaders };
     }
 
     return headers;
