@@ -1,6 +1,6 @@
 import db from '@nangohq/database';
 import * as endUserService from '@nangohq/shared';
-import { connectUISettingsService, connectionService } from '@nangohq/shared';
+import { configService, connectUISettingsService, connectionService, getProvider } from '@nangohq/shared';
 import { report, requireEmptyBody, requireEmptyQuery, zodErrorToHTTP } from '@nangohq/utils';
 
 import { asyncWrapper } from '../../utils/asyncWrapper.js';
@@ -82,17 +82,28 @@ export const getConnectSession = asyncWrapper<GetConnectSession>(async (req, res
         data.allowed_integrations = connectSession.allowedIntegrations;
     }
     if (connectSession.integrationsConfigDefaults) {
-        data.integrations_config_defaults = Object.fromEntries(
-            Object.entries(connectSession.integrationsConfigDefaults).map(([key, value]) => [
-                key,
-                {
-                    connection_config: value.connectionConfig,
-                    // For debugging reason, it's enforced in the backend
-                    authorization_params: value.authorization_params,
-                    credentials: value.credentials
-                }
-            ])
+        const entries = await Promise.all(
+            Object.entries(connectSession.integrationsConfigDefaults).map(async ([key, value]) => {
+                // Only echo credentials when the provider's auth mode treats every credential
+                // field as non-sensitive (AWS_SIGV4 = role_arn/region/external_id). For other
+                // auth modes the credentials blob can carry secrets pre-seeded by the vendor
+                // (OAuth client_secret_override, refresh_token_override, apiKey, password) and
+                // forwarding those to the browser would be a leak.
+                const integrationConfig = await configService.getProviderConfig(key, environment.id);
+                const provider = integrationConfig ? getProvider(integrationConfig.provider) : null;
+                const credentialsAreNonSensitive = provider?.auth_mode === 'AWS_SIGV4';
+                return [
+                    key,
+                    {
+                        connection_config: value.connectionConfig,
+                        // For debugging reason, it's enforced in the backend
+                        authorization_params: value.authorization_params,
+                        ...(credentialsAreNonSensitive ? { credentials: value.credentials } : {})
+                    }
+                ] as const;
+            })
         );
+        data.integrations_config_defaults = Object.fromEntries(entries);
     }
     if (connectSession.connectionId) {
         data.isReconnecting = true;

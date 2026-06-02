@@ -242,9 +242,9 @@ describe(`GET ${endpoint}`, () => {
         expect(res.res.status).toBe(200);
     });
 
-    it('should include integrations_config_defaults credentials when provided', async () => {
+    it('should echo integrations_config_defaults credentials for AWS_SIGV4 (non-sensitive fields)', async () => {
         const { env } = await seeders.seedAccountEnvAndUser();
-        await seeders.createConfigSeed(env, 'github', 'github');
+        await seeders.createConfigSeed(env, 'aws-sigv4', 'aws-sigv4');
 
         const endUserId = 'knownId';
         const resCreate = await api.fetch('/connect/sessions', {
@@ -253,7 +253,7 @@ describe(`GET ${endpoint}`, () => {
             body: {
                 end_user: { id: endUserId, email: 'a@b.com' },
                 integrations_config_defaults: {
-                    github: {
+                    'aws-sigv4': {
                         connection_config: { region: 'us-east-1' },
                         credentials: { role_arn: 'arn:aws:iam::123456789012:role/NangoAccessRole' }
                     }
@@ -272,7 +272,7 @@ describe(`GET ${endpoint}`, () => {
             data: {
                 endUser: { id: endUserId, email: 'a@b.com', display_name: null, tags: null, organization: null },
                 integrations_config_defaults: {
-                    github: {
+                    'aws-sigv4': {
                         connection_config: { region: 'us-east-1' },
                         credentials: { role_arn: 'arn:aws:iam::123456789012:role/NangoAccessRole' }
                     }
@@ -281,6 +281,37 @@ describe(`GET ${endpoint}`, () => {
             }
         });
         expect(res.res.status).toBe(200);
+    });
+
+    it('should NOT echo integrations_config_defaults credentials for non-AWS_SIGV4 auth modes (avoid leaking pre-seeded secrets)', async () => {
+        const { env } = await seeders.seedAccountEnvAndUser();
+        await seeders.createConfigSeed(env, 'github', 'github');
+
+        const endUserId = 'knownId';
+        const resCreate = await api.fetch('/connect/sessions', {
+            method: 'POST',
+            token: env.secret_key,
+            body: {
+                end_user: { id: endUserId, email: 'a@b.com' },
+                integrations_config_defaults: {
+                    github: {
+                        connection_config: { workspace: 'acme' },
+                        credentials: { oauth_client_secret_override: 'super-secret' }
+                    }
+                }
+            }
+        });
+        isSuccess(resCreate.json);
+
+        const res = await api.fetch(endpoint, {
+            method: 'GET',
+            token: resCreate.json.data.token
+        });
+
+        isSuccess(res.json);
+        // connection_config still echoes; credentials are stripped to avoid leaking pre-seeded secrets
+        expect(res.json.data.integrations_config_defaults?.['github']?.connection_config).toEqual({ workspace: 'acme' });
+        expect(res.json.data.integrations_config_defaults?.['github']).not.toHaveProperty('credentials');
     });
 
     it('should hydrate stored connection_config on reconnect (e.g. AWS_SIGV4 external_id)', async () => {
