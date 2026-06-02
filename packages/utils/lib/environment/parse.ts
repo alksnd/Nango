@@ -102,12 +102,12 @@ export const ENVS = z.object({
         .number()
         .optional()
         .default(60 * 24 * 3600 * 1000), // 60 days
-    PERSIST_SEEN_PARTITION_INTERVAL_MS: z.coerce
+    RECORDS_POSTGRES_SEEN_PARTITION_INTERVAL_MS: z.coerce
         .number()
         .positive()
         .max(6 * 3600 * 1000) // max 6 hours to ensure the records_seen daily partition for next day is always created ahead of time
         .default(1 * 3600 * 1000),
-    PERSIST_SEEN_PARTITION_MAX_AGE_MS: z.coerce
+    RECORDS_POSTGRES_SEEN_PARTITION_MAX_AGE_MS: z.coerce
         .number()
         .optional()
         .default(48 * 3600 * 1000), // 48 hours
@@ -222,6 +222,8 @@ export const ENVS = z.object({
     RUNNER_ABORT_CHECK_INTERVAL_MS: z.coerce.number().optional().default(1_000),
     RUNNER_HEARTBEAT_INTERVAL_MS: z.coerce.number().optional().default(30_000),
     RUNNER_SYNC_CONFLICT_HEARTBEAT_INTERVAL_MULTIPLIER: z.coerce.number().optional().default(3.1),
+    RUNNER_TELEMETRY_BATCH_SIZE: z.coerce.number().int().positive().default(10),
+    RUNNER_TELEMETRY_FLUSH_INTERVAL_MS: z.coerce.number().int().nonnegative().default(2000),
 
     // FLEET
     RUNNERS_DATABASE_URL: z.url().optional(),
@@ -306,6 +308,14 @@ export const ENVS = z.object({
         .number()
         .optional()
         .default(3600 * 6), // 6 hour
+    // Gate that *permits* the per-request `source` override on
+    // `getBillingUsage` (dashboard path). When OFF (prod default), the
+    // `source` query param is ignored and the dashboard always uses Orb;
+    // when ON (dev), the param is honoured, letting individual sessions
+    // flip via localStorage('nango.billingUsageSource') without a redeploy.
+    // The flag does NOT change the default — even when on, missing override
+    // → Orb. Capping is unaffected (no override mechanism there).
+    FLAG_ALLOW_OVERRIDE_GETUSAGE_SERVICE: z.stringbool().optional().default(false),
 
     // --- Third parties
     // AWS
@@ -329,7 +339,8 @@ export const ENVS = z.object({
     DD_TRACE_AGENT_URL: z.string().optional(),
     DD_API_KEY_SECRET_ARN: z.string().optional(),
 
-    // Elasticsearch
+    // Elasticsearch / OpenSearch (logs)
+    NANGO_LOGS_PROVIDER: z.enum(['elasticsearch', 'opensearch']).optional().default('elasticsearch'),
     NANGO_LOGS_ES_URL: z.url().optional(),
     NANGO_LOGS_ES_REQUEST_TIMEOUT_MS: z.coerce.number().optional().default(5000),
     NANGO_LOGS_ES_MAX_RETRIES: z.coerce.number().optional().default(1),
@@ -582,7 +593,10 @@ export const ENVS = z.object({
     NANGO_TASK_DISPATCH_MAX_MESSAGES: z.coerce.number().min(1).max(10).optional().default(10),
     NANGO_TASK_DISPATCH_WAIT_TIME_SECONDS: z.coerce.number().min(0).max(20).optional().default(20),
     NANGO_TASK_DISPATCH_VISIBILITY_TIMEOUT_SECONDS: z.coerce.number().min(0).max(43200).optional().default(30),
-    NANGO_TASK_DISPATCH_CONSUMER_CONCURRENCY: z.coerce.number().min(1).optional().default(50),
+    // Number of parallel SQS poll loops. Each in-flight batch holds one orchestrator DB session,
+    // so peak orchestrator connections from webhook dispatch ≈ jobs_replicas × this. Keep it well
+    // under ORCHESTRATOR_DB_POOL_MAX so bulk webhook ingress can't starve the orchestrator's core work.
+    NANGO_TASK_DISPATCH_CONSUMER_CONCURRENCY: z.coerce.number().min(1).optional().default(5),
     NANGO_TASK_DISPATCH_PUBLISH_BATCH_SIZE: z.coerce.number().min(1).max(10).optional().default(10),
     NANGO_TASK_DISPATCH_PUBLISH_CONCURRENCY: z.coerce.number().min(1).optional().default(10),
     NANGO_TASK_DISPATCH_MAX_AGE_SECONDS: z.coerce.number().min(0).optional().default(7200),

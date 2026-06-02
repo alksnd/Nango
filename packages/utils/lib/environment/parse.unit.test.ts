@@ -129,6 +129,11 @@ describe('parse', () => {
         });
     });
 
+    it('should default NANGO_LOGS_PROVIDER to elasticsearch', () => {
+        const res = parseEnvs(ENVS, {});
+        expect(res.NANGO_LOGS_PROVIDER).toBe('elasticsearch');
+    });
+
     it('should default NANGO_PROXY_BASE_URL_OVERRIDE_DENYLIST to empty array', () => {
         const res = parseEnvs(ENVS, {});
         expect(res.NANGO_PROXY_BASE_URL_OVERRIDE_DENYLIST).toEqual([]);
@@ -207,7 +212,7 @@ describe('parse', () => {
                 NANGO_TASK_DISPATCH_MAX_MESSAGES: 10,
                 NANGO_TASK_DISPATCH_WAIT_TIME_SECONDS: 20,
                 NANGO_TASK_DISPATCH_VISIBILITY_TIMEOUT_SECONDS: 30,
-                NANGO_TASK_DISPATCH_CONSUMER_CONCURRENCY: 50,
+                NANGO_TASK_DISPATCH_CONSUMER_CONCURRENCY: 5,
                 NANGO_TASK_DISPATCH_PUBLISH_BATCH_SIZE: 10,
                 NANGO_TASK_DISPATCH_PUBLISH_CONCURRENCY: 10
             });

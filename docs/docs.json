@@ -794,6 +794,10 @@
                       {
                         "group": "Functions",
                         "pages": [
+                          "reference/backend/http-api/functions/compile",
+                          "reference/backend/http-api/functions/dryruns-create",
+                          "reference/backend/http-api/functions/dryruns-get",
+                          "reference/backend/http-api/functions/deployments",
                           "reference/backend/http-api/scripts/config"
                         ]
                       },
@@ -921,6 +925,7 @@
               "api-integrations/airtable",
               "integrations/all/airtable-pat",
               "integrations/all/algolia",
+              "api-integrations/altrata",
               "api-integrations/amazon",
               "api-integrations/amazon-selling-partner",
               "api-integrations/amazon-selling-partner-beta",
@@ -1460,6 +1465,7 @@
               "api-integrations/provenexpert",
               "api-integrations/prtg-classic",
               "api-integrations/pushpay-chms-v1",
+              "api-integrations/pverify",
               "api-integrations/pylon",
               "integrations/all/qualtrics",
               "api-integrations/qualia",
@@ -1568,6 +1574,7 @@
               "api-integrations/tally",
               "api-integrations/telegram",
               "api-integrations/the-swarm",
+              "api-integrations/theirstack",
               "api-integrations/timify",
               "api-integrations/toggl",
               "api-integrations/torii",
@@ -1623,6 +1630,7 @@
               "integrations/all/tiktok-personal",
               "integrations/all/tiktok-ads",
               "integrations/all/timely",
+              "api-integrations/toast",
               "integrations/all/todoist",
               "integrations/all/trafft",
               "integrations/all/tailscale",
